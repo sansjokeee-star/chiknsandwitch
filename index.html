@@ -1,64 +1,104 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Class Notes</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #111827; color: #f9fafb; display: flex; flex-direction: column; align-items: center; padding: 1.5rem; margin: 0; touch-action: manipulation; }
-    h1 { margin: 0 0 0.25rem; font-size: 1.4rem; }
-    canvas { background: #1f2937; border: 2px solid #374151; border-radius: 8px; max-width: 100%; }
-    .bar { margin: 0.75rem 0; display: flex; gap: 1rem; align-items: center; }
-    button { background: #2563eb; color: white; border: none; padding: 0.6rem 1.1rem; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; }
-    .dpad { display: grid; grid-template-columns: repeat(3, 60px); gap: 8px; margin-top: 0.5rem; }
-    .dpad button { background: #374151; height: 55px; font-size: 1.2rem; }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body { font-family: system-ui, sans-serif; background: #111827; color: #f9fafb; display: flex; flex-direction: column; align-items: center; padding: 1rem; margin: 0; touch-action: manipulation; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .tabs button { background: #1f2937; color: #d1d5db; border: 1px solid #374151; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+    .tabs button.active { background: #2563eb; color: #fff; }
+    canvas { background: #1f2937; border: 2px solid #374151; border-radius: 8px; }
+    .bar { margin: 10px 0; display: flex; gap: 14px; align-items: center; }
+    .btn { background: #2563eb; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; }
+    .fnf { display: grid; grid-template-columns: repeat(4, 72px); gap: 8px; }
+    .fnf button { border: none; height: 66px; font-size: 1.5rem; border-radius: 12px; font-weight: bold; color: #fff; }
+    .pad { display: flex; gap: 12px; }
+    .pad button { background: #374151; color: #fff; border: none; width: 140px; height: 60px; font-size: 1.1rem; border-radius: 10px; font-weight: bold; }
+    .hide { display: none !important; }
   </style>
 </head>
 <body>
-  <h1>Class Notes</h1>
-  <canvas id="game" width="340" height="340"></canvas>
-  <div class="bar">
-    <span id="score">Score: 0</span>
-    <button onclick="resetGame()">Restart</button>
+  <h2 style="margin:0 0 10px">Class Notes</h2>
+  <div class="tabs">
+    <button id="t0" class="active" onclick="go(0)">Beat Battle</button>
+    <button id="t1" onclick="go(1)">Brick Breaker</button>
+    <button id="t2" onclick="go(2)">Flappy Block</button>
   </div>
-  <div class="dpad">
-    <div></div><button onclick="setDir('UP')">▲</button><div></div>
-    <button onclick="setDir('LEFT')">◀</button><button onclick="setDir('DOWN')">▼</button><button onclick="setDir('RIGHT')">▶</button>
+  <canvas id="c" width="320" height="350"></canvas>
+  <div class="bar"><span id="sc">Score: 0</span><button class="btn" onclick="go(g)">Restart</button></div>
+  <div id="p0" class="fnf">
+    <button style="background:#c026d3" onpointerdown="hit(0)">◀</button>
+    <button style="background:#0284c7" onpointerdown="hit(1)">▼</button>
+    <button style="background:#16a34a" onpointerdown="hit(2)">▲</button>
+    <button style="background:#dc2626" onpointerdown="hit(3)">▶</button>
   </div>
+  <div id="p1" class="pad hide">
+    <button onpointerdown="pd=-1" onpointerup="pd=0" onpointerleave="pd=0">◀ Left</button>
+    <button onpointerdown="pd=1" onpointerup="pd=0" onpointerleave="pd=0">Right ▶</button>
+  </div>
+  <div id="p2" class="pad hide"><button style="width:220px" onpointerdown="flap()">▲ Jump</button></div>
   <script>
-    const canvas = document.getElementById("game"), ctx = canvas.getContext("2d"), box = 20;
-    let snake, food, dir, score, loop;
-    function setDir(d) {
-      if (d === "LEFT" && dir !== "RIGHT") dir = "LEFT";
-      if (d === "UP" && dir !== "DOWN") dir = "UP";
-      if (d === "RIGHT" && dir !== "LEFT") dir = "RIGHT";
-      if (d === "DOWN" && dir !== "UP") dir = "DOWN";
+    const c = document.getElementById("c"), x = c.getContext("2d");
+    let g = 0, lp, sc = 0, notes, hp, cmb, txt, tmr, frm, over, run, px, pd, bx, by, vx, vy, brk, fy, fv, pip;
+    const setSc = v => { sc = v; document.getElementById("sc").textContent = "Score: " + sc; };
+    const overMsg = t => { x.fillStyle = "rgba(17,24,39,.8)"; x.fillRect(0,0,320,350); x.fillStyle = "#fff"; x.font = "bold 22px sans-serif"; x.textAlign = "center"; x.fillText(t, 160, 175); };
+    function go(n) {
+      g = n; cancelAnimationFrame(lp); setSc(0); over = false; run = false;
+      [0,1,2].forEach(i => { document.getElementById("t"+i).classList.toggle("active", i===n); document.getElementById("p"+i).classList.toggle("hide", i!==n); });
+      if (n===0) { notes=[]; hp=50; cmb=0; txt=""; tmr=0; frm=0; }
+      if (n===1) { px=125; pd=0; bx=160; by=270; vx=2.6; vy=-2.6; brk=[]; for(let r=0;r<4;r++) for(let col=0;col<6;col++) brk.push({x:14+col*50,y:35+r*24,ok:1}); }
+      if (n===2) { fy=165; fv=0; pip=[]; frm=0; }
+      tick();
     }
-    function resetGame() {
-      snake = [{ x: 8 * box, y: 8 * box }]; dir = "RIGHT"; score = 0;
-      document.getElementById("score").textContent = "Score: 0";
-      food = { x: Math.floor(Math.random() * 17) * box, y: Math.floor(Math.random() * 17) * box };
-      clearInterval(loop); loop = setInterval(draw, 130);
+    function hit(l) {
+      if (g!==0 || over) return; run = true;
+      let idx = -1, best = 48;
+      notes.forEach((n,i) => { if (n.l===l && !n.h && Math.abs(n.y-295)<best) { best=Math.abs(n.y-295); idx=i; } });
+      if (idx!==-1) { notes[idx].h=1; cmb++; hp=Math.min(100,hp+5); txt=best<18?"SICK!!":"GOOD!"; setSc(sc+(best<18?100:50)); tmr=22; }
+      else { cmb=0; hp=Math.max(0,hp-6); txt="MISS"; tmr=18; }
+    }
+    function flap() { if (g===2 && !over) { run = true; fv = -5.5; } }
+    function tick() {
+      x.fillStyle = "#1f2937"; x.fillRect(0,0,320,350);
+      if (g===0) {
+        const col = ["#e879f9","#38bdf8","#4ade80","#f87171"], arr = ["◀","▼","▲","▶"];
+        x.fillStyle = "#ef4444"; x.fillRect(20,12,280,12); x.fillStyle = "#22c55e"; x.fillRect(20+280*(1-hp/100),12,280*(hp/100),12);
+        for (let i=0;i<4;i++) { const lx=40+i*80; x.strokeStyle=col[i]; x.lineWidth=3; x.beginPath(); x.arc(lx,295,22,0,7); x.stroke(); x.fillStyle=col[i]; x.font="bold 18px sans-serif"; x.textAlign="center"; x.fillText(arr[i],lx,301); }
+        if (!run) { x.fillStyle="#fff"; x.font="bold 15px sans-serif"; x.fillText("Tap any colored arrow to start!",160,160); }
+        else {
+          if (++frm % Math.max(20, 42-Math.floor(sc/800)) === 0) notes.push({l:Math.floor(Math.random()*4), y:35, h:0});
+          notes.forEach(n => { if(n.h) return; n.y += 3.2+Math.min(2.5,sc/2500); const lx=40+n.l*80; x.fillStyle=col[n.l]; x.beginPath(); x.arc(lx,n.y,20,0,7); x.fill(); x.fillStyle="#111"; x.fillText(arr[n.l],lx,n.y+6); if(n.y>345){n.h=1;cmb=0;hp=Math.max(0,hp-9);txt="MISS";tmr=18;} });
+          notes = notes.filter(n => !n.h);
+          if (tmr-->0) { x.fillStyle=txt==="MISS"?"#f87171":"#fde047"; x.font="bold 20px sans-serif"; x.fillText(txt+(cmb>1?" x"+cmb:""),160,145); }
+          if (hp<=0) { over=true; overMsg("Blueballed! Tap Restart"); return; }
+        }
+      } else if (g===1) {
+        px = Math.max(0, Math.min(250, px+pd*5)); x.fillStyle="#3b82f6"; x.fillRect(px,320,70,12);
+        brk.forEach(b => { if(!b.ok) return; x.fillStyle="#f59e0b"; x.fillRect(b.x,b.y,44,16); if(bx>b.x && bx<b.x+44 && by>b.y && by<b.y+16){vy=-vy;b.ok=0;setSc(sc+10);} });
+        x.fillStyle="#fff"; x.beginPath(); x.arc(bx,by,7,0,7); x.fill(); bx+=vx; by+=vy;
+        if(bx<7||bx>313) vx=-vx; if(by<7) vy=-vy; if(by>313 && bx>px && bx<px+70) vy=-Math.abs(vy);
+        if(by>350) { overMsg("Game Over! Tap Restart"); return; }
+        if(brk.every(b=>!b.ok)) { overMsg("You Win! Tap Restart"); return; }
+      } else if (g===2) {
+        if (run) { fv+=0.32; fy+=fv; if(++frm%95===0) pip.push({x:320,t:45+Math.random()*140,ok:0}); }
+        pip.forEach(p => { if(run) p.x-=2.3; x.fillStyle="#10b981"; x.fillRect(p.x,0,44,p.t); x.fillRect(p.x,p.t+115,44,350); if(!p.ok && p.x+44<60){p.ok=1;setSc(sc+1);} if(82>p.x && 60<p.x+44 && (fy<p.t || fy+22>p.t+115)) over=true; });
+        pip = pip.filter(p => p.x>-50); x.fillStyle="#fbbf24"; x.fillRect(60,fy,22,22);
+        if (!run) { x.fillStyle="#9ca3af"; x.font="15px sans-serif"; x.textAlign="center"; x.fillText("Tap Jump to start",160,45); }
+        if (fy<0 || fy>328 || over) { over=true; overMsg("Game Over! Tap Restart"); return; }
+      }
+      lp = requestAnimationFrame(tick);
     }
     document.addEventListener("keydown", e => {
       const k = e.key.toLowerCase();
-      if (k === "arrowleft" || k === "a") setDir("LEFT");
-      if (k === "arrowup" || k === "w") setDir("UP");
-      if (k === "arrowright" || k === "d") setDir("RIGHT");
-      if (k === "arrowdown" || k === "s") setDir("DOWN");
+      if(g===0){ if("ad".includes(k)||k==="arrowleft") hit(0); if("sf".includes(k)||k==="arrowdown") hit(1); if("wj".includes(k)||k==="arrowup") hit(2); if(k==="k"||k==="arrowright") hit(3); }
+      if(g===1){ if(k==="a"||k==="arrowleft") pd=-1; if(k==="d"||k==="arrowright") pd=1; }
+      if(g===2 && (k===" "||k==="w"||k==="arrowup")) flap();
     });
-    function draw() {
-      ctx.fillStyle = "#1f2937"; ctx.fillRect(0, 0, canvas.width, canvas.height);
-      snake.forEach((s, i) => { ctx.fillStyle = i === 0 ? "#34d399" : "#10b981"; ctx.fillRect(s.x, s.y, box - 2, box - 2); });
-      ctx.fillStyle = "#f87171"; ctx.fillRect(food.x, food.y, box - 2, box - 2);
-      let hx = snake[0].x + (dir === "RIGHT" ? box : dir === "LEFT" ? -box : 0);
-      let hy = snake[0].y + (dir === "DOWN" ? box : dir === "UP" ? -box : 0);
-      if (hx < 0 || hy < 0 || hx >= canvas.width || hy >= canvas.height || snake.some(s => s.x === hx && s.y === hy)) { clearInterval(loop); return; }
-      if (hx === food.x && hy === food.y) { score++; document.getElementById("score").textContent = "Score: " + score; food = { x: Math.floor(Math.random() * 17) * box, y: Math.floor(Math.random() * 17) * box }; }
-      else snake.pop();
-      snake.unshift({ x: hx, y: hy });
-    }
-    resetGame();
+    document.addEventListener("keyup", () => { if(g===1) pd=0; });
+    go(0);
   </script>
 </body>
 </html>
